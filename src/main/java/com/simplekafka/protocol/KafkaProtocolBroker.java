@@ -25,12 +25,18 @@ public class KafkaProtocolBroker {
     private static final Logger LOGGER = Logger.getLogger(KafkaProtocolBroker.class.getName());
     private static final int BROKER_NODE_ID = 0;
 
-    private final int port;
-    private final ClusterMetadata metadata = new ClusterMetadata();
+    private final int requestedPort;
+    private final ClusterMetadata metadata;
     private final ExecutorService clientPool = Executors.newCachedThreadPool();
+    private volatile ServerSocket serverSocket;
 
     public KafkaProtocolBroker(int port) {
-        this.port = port;
+        this(port, new ClusterMetadata());
+    }
+
+    public KafkaProtocolBroker(int port, ClusterMetadata metadata) {
+        this.requestedPort = port;
+        this.metadata = metadata;
     }
 
     public static void main(String[] args) throws IOException {
@@ -43,16 +49,37 @@ public class KafkaProtocolBroker {
         broker.start();
     }
 
-    public void start() throws IOException {
-        try (ServerSocket serverSocket = new ServerSocket(port)) {
-            serverSocket.setReuseAddress(true);
-            LOGGER.info("KafkaProtocolBroker listening on port " + port);
+    public ClusterMetadata getMetadata() {
+        return metadata;
+    }
 
+    /** The actual bound port; useful when constructed with port 0 (let the OS pick one). */
+    public int getBoundPort() {
+        return serverSocket.getLocalPort();
+    }
+
+    public void start() throws IOException {
+        serverSocket = new ServerSocket(requestedPort);
+        serverSocket.setReuseAddress(true);
+        LOGGER.info("KafkaProtocolBroker listening on port " + serverSocket.getLocalPort());
+
+        try {
             while (true) {
                 Socket clientSocket = serverSocket.accept();
                 clientPool.submit(() -> handleClient(clientSocket));
             }
+        } catch (IOException e) {
+            if (!serverSocket.isClosed()) {
+                throw e;
+            }
         }
+    }
+
+    public void stop() throws IOException {
+        if (serverSocket != null) {
+            serverSocket.close();
+        }
+        clientPool.shutdownNow();
     }
 
     /** One thread per connection; requests on a connection are handled serially (in order). */

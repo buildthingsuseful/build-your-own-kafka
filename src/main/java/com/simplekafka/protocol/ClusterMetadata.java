@@ -19,10 +19,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * topic's UUID persisted in a small marker file so it stays stable across restarts.
  */
 public class ClusterMetadata {
-    private static final String DATA_DIR = "data/protocol";
+    private static final String DEFAULT_DATA_DIR = "data/protocol";
     private static final String TOPIC_ID_FILE = ".topic-id";
 
+    private final String dataDir;
     private final Map<String, TopicInfo> topics = new ConcurrentHashMap<>();
+
+    public ClusterMetadata() {
+        this(DEFAULT_DATA_DIR);
+    }
+
+    public ClusterMetadata(String dataDir) {
+        this.dataDir = dataDir;
+    }
 
     public static final class TopicInfo {
         public final String name;
@@ -37,7 +46,7 @@ public class ClusterMetadata {
 
     /** Load any topics already present on disk from a previous run. */
     public void loadExisting() throws IOException {
-        File root = new File(DATA_DIR);
+        File root = new File(dataDir);
         if (!root.exists()) {
             root.mkdirs();
             return;
@@ -70,7 +79,7 @@ public class ClusterMetadata {
             return existing;
         }
 
-        File topicDir = new File(DATA_DIR, topicName);
+        File topicDir = new File(dataDir, topicName);
         topicDir.mkdirs();
         UUID topicId = readOrCreateTopicId(topicDir);
         TopicInfo info = new TopicInfo(topicName, topicId);
