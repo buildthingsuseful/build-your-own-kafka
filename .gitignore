@@ -1,6 +1,10 @@
 # Compiled class files
 *.class
 
+# Local runtime data
+/data/
+zk.cfg
+
 # Log files
 *.log
 

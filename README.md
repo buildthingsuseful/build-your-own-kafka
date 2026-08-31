@@ -44,23 +44,23 @@ zookeeper-server-start zk.cfg
 ### 3. Start Multiple Broker Instances
 ```shell
 # Terminal 1 - Broker 1
-java -cp target/simple-kafka-1.0-SNAPSHOT.jar com.simplekafka.broker.SimpleKafkaBroker 1 localhost 9091 2181
+java -cp target/build-your-own-kafka-1.0-SNAPSHOT.jar com.simplekafka.broker.SimpleKafkaBroker 1 localhost 9091 2181
 
 # Terminal 2 - Broker 2
-java -cp target/simple-kafka-1.0-SNAPSHOT.jar com.simplekafka.broker.SimpleKafkaBroker 2 localhost 9092 2181
+java -cp target/build-your-own-kafka-1.0-SNAPSHOT.jar com.simplekafka.broker.SimpleKafkaBroker 2 localhost 9092 2181
 
 # Terminal 3 - Broker 3
-java -cp target/simple-kafka-1.0-SNAPSHOT.jar com.simplekafka.broker.SimpleKafkaBroker 3 localhost 9093 2181
+java -cp target/build-your-own-kafka-1.0-SNAPSHOT.jar com.simplekafka.broker.SimpleKafkaBroker 3 localhost 9093 2181
 ```
 
 ### 4. Produce Messages
 ```shell
-java -cp target/simple-kafka-1.0-SNAPSHOT.jar com.simplekafka.client.SimpleKafkaProducer localhost 9091 test-topic
+java -cp target/build-your-own-kafka-1.0-SNAPSHOT.jar com.simplekafka.client.SimpleKafkaProducer localhost 9091 test-topic
 ```
 
 ### 5. Consume Messages
 ```shell
-java -cp target/simple-kafka-1.0-SNAPSHOT.jar com.simplekafka.client.SimpleKafkaConsumer localhost 9091 test-topic 0
+java -cp target/build-your-own-kafka-1.0-SNAPSHOT.jar com.simplekafka.client.SimpleKafkaConsumer localhost 9091 test-topic 0
 ```
 
 ### Key Concepts to Focus On During Testing
@@ -88,3 +88,36 @@ Watch how a topic gets divided into partitions and how those partitions are dist
 - The binary protocol format
 - Request/response patterns
 - How clients discover and connect to the right brokers
+
+## Real Kafka Wire Protocol (`com.simplekafka.protocol`)
+
+The `com.simplekafka.broker`/`com.simplekafka.client` packages above use a custom,
+simplified wire protocol. `com.simplekafka.protocol.KafkaProtocolBroker` is a separate,
+standalone broker that instead speaks Kafka's actual wire format: request header v2,
+correlation IDs, flexible/compact encoding, and real record batches (magic byte 2,
+CRC32C) on disk. It follows the staged build order used by protocol-focused Kafka
+courses: bind a port -> echo a correlation ID -> validate API versions -> handle
+`ApiVersions` -> serve concurrent clients -> `DescribeTopicPartitions` -> `Fetch` ->
+`Produce`.
+
+It does not depend on ZooKeeper, replication, or the `Partition`/`Protocol` classes
+above - it's a self-contained implementation for learning the real protocol.
+
+Known simplifications (this was reconstructed from memory, not the official protocol
+spec, so treat it as internally-consistent-and-tested rather than guaranteed
+byte-compatible with real `kafka-*` CLI tools):
+- Topics are created programmatically at startup or discovered from the data
+  directory, rather than by replaying a real KRaft `__cluster_metadata` log.
+- Each partition is a single log file with no segment rollover.
+- No compression, transactions, or idempotent-producer fields.
+- `DescribeTopicPartitions` pagination (`cursor`) isn't implemented - every request
+  is answered in a single page.
+
+### Running it
+```shell
+mvn clean compile
+java -cp target/classes com.simplekafka.protocol.KafkaProtocolBroker 9092
+```
+
+This starts a broker on port 9092 (default) with two bootstrap topics: `test-topic`
+(3 partitions) and `foo` (1 partition). Data is stored under `data/protocol/`.
